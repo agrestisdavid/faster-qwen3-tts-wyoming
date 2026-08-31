@@ -36,6 +36,16 @@ def language_code(language: str) -> str:
     return LANGUAGE_CODES.get(language.strip().lower(), language.strip().lower())
 
 
+def configured_speaker() -> str:
+    """Resolve the speaker advertised and used by the Wyoming adapter."""
+    return (
+        os.getenv("WYOMING_TTS_SPEAKER", "").strip()
+        or os.getenv("QWEN3_TTS_DEFAULT_VOICE", "").strip()
+        or os.getenv("QWEN3_TTS_SPEAKER", "").strip()
+        or "sohee"
+    )
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -61,12 +71,7 @@ async def main() -> None:
     )
     parser.add_argument(
         "--speaker",
-        default=(
-            os.getenv("WYOMING_TTS_SPEAKER", "").strip()
-            or os.getenv("QWEN3_TTS_DEFAULT_VOICE", "").strip()
-            or os.getenv("QWEN3_TTS_SPEAKER", "sohee").strip()
-            or "sohee"
-        ),
+        default=configured_speaker(),
     )
     parser.add_argument(
         "--language",

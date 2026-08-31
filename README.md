@@ -149,6 +149,20 @@ https://raw.githubusercontent.com/agrestisdavid/faster-qwen3-tts-wyoming/main/te
 Unraid stores the persistent cache under
 `/mnt/user/appdata/faster-qwen3-tts-wyoming`.
 
+To change the voice of an existing Unraid installation, edit **Default Voice**
+and click **Apply** so Unraid recreates the container. Restarting the existing
+container does not change its environment. Wait for the container to become
+healthy, then verify the effective value; `default_voice` and `default` must
+show the selected speaker:
+
+```bash
+curl http://UNRAID-IP:7860/health
+curl http://UNRAID-IP:7860/v1/voices
+```
+
+The `/config` appdata mapping and downloaded model cache are preserved during
+this recreation.
+
 ## Default Settings
 
 ```json
@@ -222,7 +236,10 @@ Host: HOST-IP
 Port: 10210
 ```
 
-The configured language is advertised to Wyoming clients automatically.
+The configured language and default speaker are advertised to Wyoming clients
+automatically. When validating a changed default speaker, use a new phrase or
+call `tts.speak` with `cache: false`; Home Assistant may otherwise replay a
+cached non-streaming result for the same text.
 
 Streaming Wyoming synthesis accepts `SynthesizeStart`, incremental
 `SynthesizeChunk` events, and `SynthesizeStop`. Complete phrases are submitted
@@ -241,6 +258,10 @@ non-streaming `Synthesize` path and ports remain unchanged.
   CustomVoice model and restart the container.
 - If a port is already in use, change the corresponding host port in the
   Compose file, Portainer stack, or Unraid template.
+- If a changed Unraid voice still sounds unchanged, confirm that **Apply**
+  recreated the container, check `default_voice` at `/health`, and test with a
+  new uncached Home Assistant phrase. The container log records the effective
+  speaker as `Synthesized ... with voice=<speaker>`.
 
 ## Security
 

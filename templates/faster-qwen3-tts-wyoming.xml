@@ -18,8 +18,8 @@
   <Category>AI: HomeAutomation:</Category>
   <ExtraSearchTerms>Qwen Qwen3 TTS Wyoming Home Assistant speech voice CUDA OpenAI</ExtraSearchTerms>
   <Requires>Unraid 6.12 or newer, the NVIDIA Driver plugin, a CUDA-capable NVIDIA GPU, and internet access for the first model download. The default 1.7B model is recommended for quality; use the 0.6B CustomVoice model for lower VRAM usage.</Requires>
-  <Changes>1.0.0: Initial release.</Changes>
-  <Date>2026-07-30</Date>
+  <Changes>1.0.3: Fix and document default voice changes for Unraid and Home Assistant.</Changes>
+  <Date>2026-08-31</Date>
   <MinVer>6.12.0</MinVer>
   <License>MIT</License>
 
@@ -28,7 +28,7 @@
   <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/faster-qwen3-tts-wyoming" Mode="rw" Description="Persistent Hugging Face, Gradio, and Torch caches." Type="Path" Display="always" Required="true" Mask="false"/>
 
   <Config Name="Qwen3-TTS Model" Target="QWEN3_TTS_MODEL" Default="Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice" Description="Hugging Face model identifier. Use Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice for the default quality profile or Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice for lower VRAM usage." Type="Variable" Display="always" Required="true" Mask="false"/>
-  <Config Name="Default Voice" Target="QWEN3_TTS_DEFAULT_VOICE" Default="sohee" Description="Default CustomVoice speaker. Supported: aiden, dylan, eric, ono_anna, ryan, serena, sohee, uncle_fu, vivian." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Default Voice" Target="QWEN3_TTS_DEFAULT_VOICE" Default="sohee" Description="Default CustomVoice speaker. Supported: aiden, dylan, eric, ono_anna, ryan, serena, sohee, uncle_fu, vivian. Changing it requires Apply/Update Container; Restart alone keeps the old environment." Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="Language" Target="QWEN3_TTS_LANGUAGE" Default="english" Description="Qwen synthesis language." Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="Instruct" Target="QWEN3_TTS_STYLE_INSTRUCTION" Default="Speak naturally, clearly, and warmly in English. Use a calm, fluent pace, lively but restrained prosody, and natural sentence pauses. Articulate sibilants and numbers clearly. Avoid monotonous intonation, exaggerated emotion, and dramatic pitch changes." Description="Default instruction applied to TTS requests without their own instruction." Type="Variable" Display="always" Required="false" Mask="false"/>
 

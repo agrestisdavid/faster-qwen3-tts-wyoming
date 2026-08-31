@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import wyoming_qwen3_tts.handler as handler_module
 from wyoming.audio import AudioStart, AudioStop
-from wyoming_qwen3_tts.__main__ import language_code
+from wyoming_qwen3_tts.__main__ import configured_speaker, language_code
 from wyoming_qwen3_tts.handler import (
     Qwen3TtsEventHandler,
     aligned_pcm16,
@@ -146,3 +146,53 @@ def test_language_code_allows_explicit_override(monkeypatch) -> None:
     monkeypatch.setenv("TTS_LANGUAGE_CODE", "en-GB")
 
     assert language_code("english") == "en-GB"
+
+
+def test_configured_speaker_follows_unraid_default(monkeypatch) -> None:
+    monkeypatch.delenv("WYOMING_TTS_SPEAKER", raising=False)
+    monkeypatch.delenv("QWEN3_TTS_SPEAKER", raising=False)
+    monkeypatch.setenv("QWEN3_TTS_DEFAULT_VOICE", "dylan")
+
+    assert configured_speaker() == "dylan"
+
+
+def test_configured_speaker_preserves_explicit_wyoming_override(monkeypatch) -> None:
+    monkeypatch.setenv("QWEN3_TTS_DEFAULT_VOICE", "dylan")
+    monkeypatch.setenv("WYOMING_TTS_SPEAKER", "ryan")
+
+    assert configured_speaker() == "ryan"
+
+
+def test_ha_voice_identifier_uses_configured_speaker() -> None:
+    instance = object.__new__(Qwen3TtsEventHandler)
+    instance.cli_args = SimpleNamespace(
+        speaker="dylan",
+        voice_name="qwen3-realtime-de",
+    )
+
+    assert instance._speaker_from_voice(None) == "dylan"
+    assert (
+        instance._speaker_from_voice(
+            SimpleNamespace(name="qwen3-realtime-de", speaker=None)
+        )
+        == "dylan"
+    )
+
+
+def test_explicit_wyoming_speaker_or_voice_overrides_default() -> None:
+    instance = object.__new__(Qwen3TtsEventHandler)
+    instance.cli_args = SimpleNamespace(
+        speaker="dylan",
+        voice_name="qwen3-realtime-de",
+    )
+
+    assert (
+        instance._speaker_from_voice(
+            SimpleNamespace(name="qwen3-realtime-de", speaker="sohee")
+        )
+        == "sohee"
+    )
+    assert (
+        instance._speaker_from_voice(SimpleNamespace(name="ryan", speaker=None))
+        == "ryan"
+    )
