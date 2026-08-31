@@ -81,3 +81,17 @@ def test_openai_response_formats_are_accepted() -> None:
 
     with pytest.raises(ValidationError):
         SpeechRequest(input="Hello", response_format="aac")
+
+
+def test_openai_audio_stream_format_is_accepted() -> None:
+    request = SpeechRequest(
+        input="Hello",
+        response_format="pcm",
+        stream=True,
+        stream_format="audio",
+    )
+
+    assert request.stream_format == "audio"
+
+    with pytest.raises(ValidationError):
+        SpeechRequest(input="Hello", stream_format="sse")

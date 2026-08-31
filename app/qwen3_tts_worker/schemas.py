@@ -24,6 +24,10 @@ class SpeechRequest(BaseModel):
         "flac",
     ] = "wav"
     stream: bool = False
+    # OpenAI-compatible streaming clients may explicitly request raw audio
+    # events. The HTTP endpoint already returns audio bytes, so this is a
+    # validated transport hint and does not change synthesis behavior.
+    stream_format: Literal["audio"] | None = None
     temperature: float = Field(
         default_factory=lambda: settings.temperature, ge=0.05, le=2.0
     )
