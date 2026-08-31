@@ -224,6 +224,14 @@ Port: 10210
 
 The configured language is advertised to Wyoming clients automatically.
 
+Streaming Wyoming synthesis accepts `SynthesizeStart`, incremental
+`SynthesizeChunk` events, and `SynthesizeStop`. Complete phrases are submitted
+to the shared HTTP worker as soon as punctuation or the latency bound is
+reached, while the Wyoming response keeps one `AudioStart`/`AudioStop`
+envelope. A disconnected client closes the active HTTP stream; the worker stops
+at the next model chunk and skips canceled requests that are still queued. The
+non-streaming `Synthesize` path and ports remain unchanged.
+
 ## Troubleshooting
 
 - First startup can take several minutes while the model downloads and loads.

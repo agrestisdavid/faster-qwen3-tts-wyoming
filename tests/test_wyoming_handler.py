@@ -1,9 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
+import wyoming_qwen3_tts.handler as handler_module
+from wyoming.audio import AudioStart, AudioStop
 from wyoming_qwen3_tts.__main__ import language_code
-from wyoming_qwen3_tts.handler import aligned_pcm16, normalize_text
+from wyoming_qwen3_tts.handler import (
+    Qwen3TtsEventHandler,
+    aligned_pcm16,
+    normalize_text,
+    pop_complete_phrases,
+)
 
 
 async def _chunks(parts: list[bytes]):
@@ -14,6 +22,25 @@ async def _chunks(parts: list[bytes]):
 def test_normalize_text() -> None:
     assert normalize_text("  Hallo\n\nWelt.  ") == "Hallo Welt."
     assert normalize_text("\x00") == ""
+
+
+def test_pop_complete_phrases_keeps_incomplete_suffix() -> None:
+    phrases, remainder = pop_complete_phrases(
+        "Das Licht ist an. Die Temperatur betr\u00e4gt 21"
+    )
+
+    assert phrases == ["Das Licht ist an."]
+    assert remainder == "Die Temperatur betr\u00e4gt 21"
+
+
+def test_pop_complete_phrases_flushes_long_text_at_word_boundary() -> None:
+    phrases, remainder = pop_complete_phrases(
+        "eins zwei drei vier f\u00fcnf sechs",
+        max_chars=20,
+    )
+
+    assert phrases == ["eins zwei drei vier"]
+    assert remainder == "f\u00fcnf sechs"
 
 
 def test_aligned_pcm16_keeps_samples_intact() -> None:
@@ -34,6 +61,77 @@ def test_aligned_pcm16_rejects_trailing_byte() -> None:
         assert "incomplete PCM16" in str(err)
     else:
         raise AssertionError("expected an incomplete PCM16 error")
+
+
+def test_phrase_stream_starts_before_stop_and_has_one_audio_envelope(monkeypatch) -> None:
+    requests: list[str] = []
+    events = []
+
+    class Response:
+        headers = {"x-audio-sample-rate": "24000"}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def raise_for_status(self) -> None:
+            return None
+
+        async def aiter_bytes(self):
+            yield b"\x00\x00\x01\x00"
+
+    class Client:
+        def __init__(self, *, timeout):
+            self.timeout = timeout
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def stream(self, _method, _url, *, json):
+            requests.append(json["input"])
+            return Response()
+
+    async def run() -> None:
+        monkeypatch.setattr(handler_module.httpx, "AsyncClient", Client)
+        instance = object.__new__(Qwen3TtsEventHandler)
+        instance.cli_args = SimpleNamespace(
+            speaker="sohee",
+            voice_name="qwen3-realtime-de",
+            language="German",
+            instruct="",
+            connect_timeout=1.0,
+            response_timeout=1.0,
+            sample_rate=24000,
+            qwen_url="http://qwen/v1/audio/speech",
+        )
+
+        async def write_event(event) -> None:
+            events.append(event)
+
+        instance.write_event = write_event
+        queue: asyncio.Queue[str | object] = asyncio.Queue()
+        task = asyncio.create_task(instance._handle_stream(queue, None))
+        await queue.put("Erster Satz.")
+        for _ in range(20):
+            if requests:
+                break
+            await asyncio.sleep(0)
+        assert requests == ["Erster Satz."]
+        assert not task.done()
+
+        await queue.put("Zweiter Satz.")
+        await queue.put(handler_module._STREAM_END)
+        await task
+
+    asyncio.run(run())
+    assert requests == ["Erster Satz.", "Zweiter Satz."]
+    assert sum(AudioStart.is_type(event.type) for event in events) == 1
+    assert sum(AudioStop.is_type(event.type) for event in events) == 1
 
 
 def test_language_code_follows_configured_synthesis_language(monkeypatch) -> None:

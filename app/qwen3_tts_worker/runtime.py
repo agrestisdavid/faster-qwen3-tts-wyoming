@@ -21,6 +21,10 @@ logger = logging.getLogger(__name__)
 _END = object()
 
 
+class RequestCancelled(RuntimeError):
+    """Raised inside the model thread when the HTTP consumer disconnects."""
+
+
 @dataclass
 class Job:
     request: SpeechRequest
@@ -203,9 +207,18 @@ class WorkerRuntime:
         assert self._loop is not None
         while True:
             job = await self._pending.get()
+            if job.cancelled.is_set():
+                if job.done and not job.done.done():
+                    job.done.cancel()
+                await job.chunks.put(_END)
+                self._pending.task_done()
+                continue
             self.active_request_id = job.request_id
             try:
                 await self._loop.run_in_executor(self._executor, self._run_job, job)
+            except RequestCancelled:
+                if job.done and not job.done.done():
+                    job.done.cancel()
             except Exception as exc:  # noqa: BLE001
                 self.last_error = f"{type(exc).__name__}: {exc}"
                 logger.exception("Qwen3-TTS request %s failed", job.request_id)
@@ -268,7 +281,7 @@ class WorkerRuntime:
         )
         for audio, source_rate, _timing in stream:
             if job.cancelled.is_set():
-                raise RuntimeError("request cancelled")
+                raise RequestCancelled("request cancelled")
             if int(source_rate) != self.sample_rate:
                 raise RuntimeError(
                     f"model returned {source_rate} Hz, expected {self.sample_rate} Hz"
@@ -289,6 +302,8 @@ class WorkerRuntime:
 
         limiter = TrailingSilenceLimiter(sample_rate=self.sample_rate)
         for segment_index, segment in enumerate(segments):
+            if job.cancelled.is_set():
+                raise RequestCancelled("request cancelled")
             self._generate_segment(job, segment, limiter, progress)
 
             if segment_index + 1 < len(segments) and request.segment_pause_ms:
@@ -301,13 +316,19 @@ class WorkerRuntime:
             self._loop.call_soon_threadsafe(job.done.set_result, metrics)
 
     async def iter_pcm(self, job: Job):
-        while True:
-            item = await job.chunks.get()
-            if item is _END:
-                break
-            if isinstance(item, Exception):
-                raise item
-            yield item
+        completed = False
+        try:
+            while True:
+                item = await job.chunks.get()
+                if item is _END:
+                    completed = True
+                    break
+                if isinstance(item, Exception):
+                    raise item
+                yield item
+        finally:
+            if not completed:
+                job.cancelled.set()
 
     def health(self) -> dict[str, Any]:
         gpu: dict[str, Any] = {"available": False}

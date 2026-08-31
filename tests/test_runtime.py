@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+
 from qwen3_tts_worker.runtime import (
+    END_OF_STREAM,
     GenerationProgress,
     Job,
+    WorkerRuntime,
     generation_options,
 )
 from qwen3_tts_worker.schemas import SpeechRequest
@@ -57,3 +61,42 @@ def test_generation_progress_builds_metrics_without_counting_pause_as_ttfa() -> 
     assert metrics.audio_seconds == 0.25
     assert metrics.rtf == 4.0
     assert metrics.segments == 2
+
+
+def test_iter_pcm_marks_job_cancelled_when_consumer_disconnects() -> None:
+    async def run() -> Job:
+        runtime = object.__new__(WorkerRuntime)
+        job = Job(request=resolved_request())
+        await job.chunks.put(b"audio")
+        stream = runtime.iter_pcm(job)
+        assert await anext(stream) == b"audio"
+        await stream.aclose()
+        return job
+
+    job = asyncio.run(run())
+    assert job.cancelled.is_set()
+
+
+def test_consumer_skips_cancelled_pending_job() -> None:
+    async def run() -> tuple[Job, object]:
+        runtime = object.__new__(WorkerRuntime)
+        runtime._loop = asyncio.get_running_loop()
+        runtime._pending = asyncio.Queue()
+        runtime.active_request_id = None
+        runtime.last_error = None
+        job = Job(request=resolved_request())
+        job.done = runtime._loop.create_future()
+        job.cancelled.set()
+        consumer = asyncio.create_task(runtime._consume())
+        await runtime._pending.put(job)
+        marker = await asyncio.wait_for(job.chunks.get(), timeout=1)
+        consumer.cancel()
+        try:
+            await consumer
+        except asyncio.CancelledError:
+            pass
+        return job, marker
+
+    job, marker = asyncio.run(run())
+    assert marker is END_OF_STREAM
+    assert job.done is not None and job.done.cancelled()
